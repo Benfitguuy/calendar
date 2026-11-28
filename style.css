@@ -507,3 +507,13 @@ body.th-month.th-period{--bg:#FDEAE1;--card:#FFF8F4;--line:#F5D3C3;--line2:#FBEA
 .wc-ev.ben{background:var(--ben-bg);border-color:var(--ben-bd);color:var(--ben-fg)}.wc-ev.sarah{background:var(--sarah-bg);border-color:var(--sarah-bd);color:var(--sarah-fg)}
 .wc-ev.both{background:var(--both-bg);border-color:var(--both-bd);color:var(--both-fg)}.wc-ev.work{background:var(--work-bg);border-color:var(--work-bd);color:var(--work-fg)}
 #mgrid.wkmode{display:block}
+
+/* v0.32 週曆：藍莓馬卡龍；小月曆更小 */
+body.th-month.th-week{--bg:#E3EEFA;--card:#F8FBFF;--line:#CCDDF0;--line2:#E7F0FA;--soft:#D3E3F5;--muted:#8294AA;--hi:#DCE9F8;--hi-bd:#6E9FD6}
+.wmini{max-width:160px;margin:0 auto 4px}
+.wmini-h b{font-size:10.5px}
+.wm-nav{width:20px;height:15px;font-size:12px}
+.wm-w{font-size:7.5px}
+.wm-d{height:13px;line-height:12px;font-size:8px}
+.wm-d.inwk{background:var(--soft)}
+.wm-d i{width:2px;height:2px;margin-left:-1px}
