@@ -517,3 +517,9 @@ body.th-month.th-week{--bg:#E3EEFA;--card:#F8FBFF;--line:#CCDDF0;--line2:#E7F0FA
 .wm-d{height:13px;line-height:12px;font-size:8px}
 .wm-d.inwk{background:var(--soft)}
 .wm-d i{width:2px;height:2px;margin-left:-1px}
+
+/* v0.34 備份 */
+.bkpill{padding:6px 9px}
+.bkbtns button{display:flex;flex-direction:column;align-items:center;gap:2px}
+.bkbtns button small{font-size:12px;font-weight:600;opacity:.7}
+.bk-info{line-height:1.7;margin:4px 0 0}
