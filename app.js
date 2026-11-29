@@ -60,6 +60,8 @@ Store.save(db);
 const save = () => Store.save(db);
 let sel = ymd(new Date());
 
+const isOver = e => !!(e.end && toMin(e.end) <= toMin(e.start));            // v0.36 結束比開始早＝隔天結束
+const endMin = e => e.end ? toMin(e.end) + (isOver(e) ? 1440 : 0) : toMin(e.start) + NO_END_MINS;
 const isMulti = e => !!(e.endDate && e.endDate > e.date && (!e.repeat || e.repeat === 'none'));
 function occursOn(e, day) {
   if (day < e.date || (e.ex || []).includes(day)) return false;
@@ -181,19 +183,21 @@ function layoutLanes(items) {
   flush();
 }
 
-function renderEvents() {
+function renderEvents() {                      // v0.36 回到原本的樣子（不是膠囊）＋空檔＋跨過半夜＋家人泡泡
   const box = $('#events');
   renderAllDay();
   if (!$('#page-month').hidden) renderMonth();
   const items = db.events.filter(e => !e.allDay && occursOn(e, sel) && !famHides(e)).map(e => {
-    const s = toMin(e.start), e2 = e.ghost ? s + 15 : e.end ? Math.max(toMin(e.end), s + 15) : s + NO_END_MINS;
+    const s = toMin(e.start), e2 = e.ghost ? s + 15 : e.end ? (isOver(e) ? 1440 : Math.max(toMin(e.end), s + 15)) : s + NO_END_MINS;
     return { ev: e, s, e: e2 };
   });
-  famItems(sel).forEach(f => { const s = toMin(f.start); items.push({ ev: f, s, e: s + 30 }); });   // v0.35 家人設定的泡泡
+  db.events.filter(e => !e.allDay && !e.ghost && isOver(e) && occursOn(e, addDays(sel, -1)) && !famHides(e))   // 昨天晚上開始、今天早上結束
+    .forEach(e => items.push({ ev: e, s: 0, e: Math.max(15, toMin(e.end)), cont: true }));
+  famItems(sel).forEach(f => { const s = toMin(f.start); items.push({ ev: f, s, e: s + 30 }); });
   ['ben', 'sarah'].forEach(o => layoutLanes(items.filter(i => i.ev.owner === o)));
-  let h = '';
+  let h = gapsOn() ? gapHtml(items) : '';
   for (const it of items) {
-    const o = it.ev.owner, top = it.s / 60 * HOUR, ht = it.ev.ghost ? 20 : Math.max(26, (it.e - it.s) / 60 * HOUR - 2);
+    const o = it.ev.owner, top = it.s / 60 * HOUR, ht = it.ev.ghost ? 20 : Math.max(24, (it.e - it.s) / 60 * HOUR - 2);
     let left, width;
     if (isShared(o)) { left = 0; width = 100; }
     else { const base = o === 'ben' ? 0 : 50; width = 50 / it.n; left = base + it.lane * width; }
@@ -203,21 +207,50 @@ function renderEvents() {
       h += `<div class="ev evg ${g.ghost} ${o}" data-id="${g.id}" style="${pos}"><b>${txt}</b></div>`;
       continue;
     }
-    if (it.ev.fam) { h += `<div class="fb ${o}" data-fam="${o}" style="${pos}"><span class="cap-ic">${it.ev.icon}</span><b>${it.ev.start} ${esc(it.ev.title)}</b></div>`; continue; }
-    const e = it.ev, done = isDone(e, sel), tall = ht >= 44;
-    const tm = e.end ? `${e.start}–${e.end}（${durLabel(it.e - it.s)}）` : e.start;
+    if (it.ev.fam) { h += `<div class="fb ${o}" data-fam="${o}" style="${pos}"><span class="fb-ic">${it.ev.icon}</span><b>${it.ev.start} ${esc(it.ev.title)}</b></div>`; continue; }
+    const e = it.ev, over = isOver(e);
     const fromTag = e.from ? `<small class="from">↩ 從${dayLabel(e.from.date)}移過來</small>` : '';
-    h += `<div class="ev cap ${o}${done ? ' done' : ''}${tall ? '' : ' slim'}" data-id="${e.id}" style="${pos}">
-      <span class="cap-ic">${evIcon(e)}</span>
-      <span class="cap-tx">${tall ? `<small>${tm}${e.repeat && e.repeat !== 'none' ? ' · ↻' : ''}</small>` : ''}<b>${e.from && !tall ? '↩ ' : ''}${tall ? '' : `<span class="st">${e.start}</span> `}${esc(e.title)}</b>${ht >= 64 ? fromTag : ''}${e.note && ht >= 80 ? `<small class="note">📝 ${esc(e.note)}</small>` : ''}</span>
-      <span class="cap-ck" data-ck="${e.id}" role="button" aria-label="完成"></span></div>`;
+    const icon = /起床/.test(e.title) ? '☀︎ ' : /就寢|睡/.test(e.title) ? '☾ ' : o === 'both' ? '♥ ' : o === 'work' ? '💼 ' : '';
+    const range = it.cont ? `昨天 ${e.start} 開始，到 ${e.end}` : `${e.start}–${e.end}${over ? '（隔天）' : ''}`;
+    h += `<div class="ev ${o}${it.cont ? ' cont' : ''}" data-id="${e.id}"${it.cont ? ' data-cont="1"' : ''} style="${pos}">
+      <b>${it.cont ? '↪ ' : e.from && ht < 36 ? '↩ ' : ''}${e.end ? '' : `<span class="st">${e.start}</span> `}${icon}${esc(e.title)}</b>${ht >= 36 && !it.cont ? fromTag : ''}${e.end && ht >= 36 ? `<small>${range}${e.repeat !== 'none' && !it.cont ? ' · ↻' + REPEAT[e.repeat] : ''}</small>` : ''}${e.note && ht >= 52 ? `<small class="note">📝 ${esc(e.note)}</small>` : ''}</div>`;
   }
   if (sel === ymd(new Date())) {
     const n = new Date(), m = n.getHours() * 60 + n.getMinutes();
-    h += `<div class="now" style="top:${m / 60 * HOUR}px"><svg class="nowcat" viewBox="-14 -38 40 40" aria-hidden="true"><g class="nowcat-g">${charCat('nowcatmask')}</g></svg></div>`;
+    h += `<div class="now" style="top:${m / 60 * HOUR}px"><img class="nowhead b" src="icons/boy.svg" alt=""><img class="nowhead s" src="icons/girl.svg" alt=""></div>`;
   }
   box.innerHTML = h;
   renderNext();
+}
+// ---- v0.36 空檔：每個人從起床到就寢，沒有行程的時間（30 分鐘以上）----
+const gapsOn = () => { try { return localStorage.getItem('our-calendar-gaps') !== '0'; } catch (e) { return true; } };
+function dayBounds(k) {                        // 起床、就寢：家人設定 → 今天的「起床」「就寢」行程 → 07:00／23:00
+  const f = famOf(k), find = re => db.events.find(e => !e.allDay && !e.ghost && e.owner === k && re.test(e.title) && occursOn(e, sel));
+  const w = f.wake || (find(/起床/) || {}).start || '07:00', s = f.sleep || (find(/就寢|睡覺/) || {}).start || '23:00';
+  return [toMin(w), toMin(s) > toMin(w) ? toMin(s) : 1440];
+}
+function busyOf(k, items) {
+  const b = items.filter(i => !i.ev.ghost && !i.ev.fam && (i.ev.owner === k || isShared(i.ev.owner)) && !/起床|就寢/.test(i.ev.title)).map(i => [i.s, i.e]);
+  const f = famOf(k), wd = parseYmd(sel).getDay();
+  if (wd >= 1 && wd <= 5 && f.out !== 'none' && f.leave && f.back && toMin(f.back) > toMin(f.leave)) b.push([toMin(f.leave), toMin(f.back), 'away']);
+  return b.sort((x, y) => x[0] - y[0]);
+}
+function gapHtml(items) {
+  let h = '';
+  ['ben', 'sarah'].forEach(k => {
+    const [d0, d1] = dayBounds(k), left = k === 'ben' ? 0 : 50;
+    const block = (s, e, cls, txt) => { const top = s / 60 * HOUR, ht = (e - s) / 60 * HOUR - 4;
+      h += `<div class="gap ${cls} ${k}" style="top:${top + 2}px;height:${ht}px;left:calc(${left}% + 4px);width:calc(50% - 8px)">${ht >= 34 ? txt : ''}</div>`; };
+    let t = d0;
+    busyOf(k, items).forEach(([s, e, away]) => {
+      if (away) block(Math.max(s, d0), Math.min(e, d1), 'away', `<span>${famOf(k).out === 'school' ? '🎒 上學' : '💼 上班'}中</span><small>${toTime(s)}–${toTime(e)}</small>`);
+      if (e <= t || s >= d1) { t = Math.max(t, Math.min(e, d1)); return; }
+      if (s - t >= 30) block(t, s, 'free', `<span>空檔 ${durLabel(s - t)}</span><small>${toTime(t)}～${toTime(s)}</small>`);
+      t = Math.max(t, e);
+    });
+    if (d1 - t >= 30) block(t, d1, 'free', `<span>空檔 ${durLabel(d1 - t)}</span><small>${toTime(t)}～${toTime(d1 % 1440)}</small>`);
+  });
+  return h;
 }
 
 function renderAllDay() {
@@ -268,9 +301,10 @@ function openEvent(e, preset = {}) {
     end: preset.end || '', repeat: 'none', allDay: !!preset.allDay, endDate: preset.endDate || '' };
   const rep = v.repeat !== 'none';
   // 結束時間：無／15 分／30 分／1 小時／自選
-  const dur = v.end ? toMin(v.end) - toMin(v.start) : 0;
+  const dur = v.end ? endMin(v) - toMin(v.start) : 0;
   const endSel = !v.end ? 'none' : [15, 30, 60].includes(dur) ? String(dur) : 'custom';
-  const END_OPTS = [['none', '無'], ['15', '15 分鐘'], ['30', '30 分鐘'], ['60', '1 小時'], ['custom', '自選時間']];
+  const END_OPTS = [['none', '無'], ['15', '15 分鐘'], ['30', '30 分鐘'], ['60', '1 小時'], ['len', '自選多長時間'], ['custom', '自選結束時間']];
+  const lh0 = dur > 0 ? Math.floor(dur / 60) : 1, lm0 = dur > 0 ? Math.round(dur % 60 / 5) * 5 % 60 : 0;
   openSheet(`
     <h3>${isNew ? '新增行程' : '編輯行程'}</h3>
     <label>要做什麼？</label><input id="f-title" value="${esc(v.title)}" placeholder="例如：看牙醫">
@@ -283,7 +317,9 @@ function openEvent(e, preset = {}) {
       <div><label>結束</label>
         <select id="f-endsel">${END_OPTS.map(([k, t]) => `<option value="${k}"${k === endSel ? ' selected' : ''}>${t}</option>`).join('')}</select></div>
     </div>
-    <div id="f-endbox"${endSel === 'custom' ? '' : ' hidden'}><label>結束時間</label><input id="f-end" type="time" step="300" value="${v.end || toTime(toMin(v.start) + 90)}"></div></div>
+    <div id="f-lenbox" hidden><label>多長時間</label><div class="row2"><div><select id="f-lh">${Array.from({ length: 24 }, (_, i) => `<option value="${i}"${i === lh0 ? ' selected' : ''}>${i} 小時</option>`).join('')}</select></div>
+      <div><select id="f-lm">${Array.from({ length: 12 }, (_, i) => i * 5).map(i => `<option value="${i}"${i === lm0 ? ' selected' : ''}>${i} 分</option>`).join('')}</select></div></div><p class="hint" id="f-lenhint"></p></div>
+    <div id="f-endbox"${endSel === 'custom' ? '' : ' hidden'}><label>結束時間</label><input id="f-end" type="time" step="300" value="${v.end || toTime(toMin(v.start) + 90)}"><p class="hint">比開始早＝隔天結束（例如 23:00 睡到 07:00）</p></div></div>
     <label>重複</label>
     <select id="f-repeat">${Object.entries(REPEAT).filter(([k]) => REPEAT_MENU.includes(k) || k === v.repeat).map(([k, t]) => `<option value="${k}"${k === v.repeat ? ' selected' : ''}>${t}</option>`).join('')}</select>
     <label>備註</label><input id="f-note" value="${esc(v.note || '')}" placeholder="例如：記得帶健保卡、地址">
@@ -298,7 +334,10 @@ function openEvent(e, preset = {}) {
   bindSeg();
   if (isNew) setTimeout(() => $('#f-title').focus(), 50);
   $('#sheet').querySelectorAll('input').forEach(i => i.addEventListener('input', () => $('#f-err').textContent = ''));
-  $('#f-endsel').onchange = () => { $('#f-endbox').hidden = $('#f-endsel').value !== 'custom'; $('#f-err').textContent = ''; };
+  const lenHint = () => { const len = +$('#f-lh').value * 60 + +$('#f-lm').value, st = $('#f-start').value || '00:00', m = toMin(st) + len;
+    $('#f-lenhint').textContent = len ? `結束：${toTime(m % 1440)}${m >= 1440 ? '（隔天）' : ''}` : ''; };
+  $('#f-endsel').onchange = () => { const es = $('#f-endsel').value; $('#f-endbox').hidden = es !== 'custom'; $('#f-lenbox').hidden = es !== 'len'; $('#f-err').textContent = ''; lenHint(); };
+  ['#f-lh', '#f-lm', '#f-start'].forEach(s => $(s).addEventListener('change', lenHint)); lenHint();
   const paintAll = () => { const on = $('#f-allday').checked; $('#f-timebox').hidden = on; $('#f-daysbox').hidden = !on; };
   paintAll(); $('#f-allday').onchange = paintAll;
   $('#f-cancel').onclick = closeSheet;
@@ -319,11 +358,11 @@ function openEvent(e, preset = {}) {
     let end = '';                                     // 「無」＝只記開始時間
     if (es === 'custom') {
       end = $('#f-end').value;
-      if (!end || toMin(end) <= toMin(start)) return $('#f-err').textContent = '結束時間要比開始晚';
+      if (!end || end === start) return $('#f-err').textContent = '請選結束時間（不能跟開始一樣）';
     } else if (es !== 'none') {
-      const m = toMin(start) + Number(es);
-      if (m > 1439) return $('#f-err').textContent = '超過半夜 12 點了，請改用「自選時間」';
-      end = toTime(m);
+      const len = es === 'len' ? +$('#f-lh').value * 60 + +$('#f-lm').value : Number(es);
+      if (!len) return $('#f-err').textContent = '請選多長時間';
+      end = toTime((toMin(start) + len) % 1440);
     }
     const data = { title, owner: segValue(), date, start, end, repeat: $('#f-repeat').value, note: $('#f-note').value.trim(), allDay: false, endDate: '' };
     if (isNew) db.events.push({ id: uid(), ex: [], ...data });
@@ -346,9 +385,8 @@ function openEvent(e, preset = {}) {
       const to = $('#mv-date').value, start = $('#mv-start').value;
       if (!to || !start) return $('#mv-err').textContent = '請選日期和時間';
       if (to === day && start === e.start) return $('#mv-err').textContent = '日期和時間都沒變';
-      const dur = e.end ? toMin(e.end) - toMin(e.start) : 0;
-      if (dur && toMin(start) + dur > 1439) return $('#mv-err').textContent = '這個時間開始會超過半夜 12 點';
-      const end = dur ? toTime(toMin(start) + dur) : '';
+      const dur = e.end ? endMin(e) - toMin(e.start) : 0;
+      const end = dur ? toTime((toMin(start) + dur) % 1440) : '';
       if (to === day) { if (rep) { (e.ex = e.ex || []).push(day); db.events.push({ id: uid(), title: e.title, owner: e.owner, date: day, start, end, repeat: 'none', ex: [], note: e.note || '' }); } else Object.assign(e, { start, end }); }
       else moveEventTo(e, day, to, start, end);
       save(); closeSheet(); render(); toast(to === day ? `已改到 ${start}` : `已移到${dayLabel(to)}`);
@@ -508,7 +546,7 @@ function bind() {
 let mv = null, suppressClickUntil = 0;
 const HOLD_MS = 400;
 function evStart(x, y, el) {
-  const e = db.events.find(v => v.id === el.dataset.id); if (!e || e.ghost) return;
+  const e = db.events.find(v => v.id === el.dataset.id); if (!e || e.ghost || isOver(e) || el.dataset.cont) return;
   mv = { e, el, x0: x, y0: y, y, active: false, raf: 0,
     s0: toMin(e.start), dur: e.end ? Math.max(15, toMin(e.end) - toMin(e.start)) : NO_END_MINS, newStart: null,
     timer: setTimeout(() => liftEvent(), HOLD_MS) };
@@ -759,8 +797,7 @@ function monthWeeks(start, cells, today) {
     days.forEach(day => {
       const cls = ['mday']; if (day.slice(0, 7) !== mCur) cls.push('out'); if (day === today) cls.push('today');
       const evs = db.events.filter(e => !e.allDay && e.repeat !== 'daily' && e.repeat !== 'weekdays' && occursOn(e, day)).sort((a, b) => a.start < b.start ? -1 : 1);
-      const inner = evs.slice(0, 3).map(e => `<span class="mini ${e.owner}${e.ghost ? ' evg' : ''}">${e.ghost === 'moved' ? '↪' : e.ghost ? '✕' : ''}${esc(e.title)}</span>`).join('')
-        + (evs.length > 3 ? `<span class="more">+${evs.length - 3}</span>` : '');
+      const inner = evs.map(e => `<span class="mini ${e.owner}${e.ghost ? ' evg' : ''}">${e.ghost === 'moved' ? '↪' : e.ghost ? '✕' : ''}${esc(e.title)}</span>`).join('');
       h += `<button class="${cls.join(' ')}" data-day="${day}"><span class="num">${parseYmd(day).getDate()}</span><span class="mtimed">${inner}</span></button>`;
     });
     h += segs.map(s => `<span class="mbar ${s.cls}${s.cont ? ' cont' : ''}${s.on ? ' on' : ''}" style="--c0:${s.c0};--span:${s.c1 - s.c0 + 1};--lane:${s.lane}">${s.cls === 'both' ? '♥ ' : ''}${esc(s.t)}</span>`).join('');
@@ -1161,7 +1198,7 @@ const CAT_DO = ['睡午覺', '散步中', '理毛中', '發呆中', '吃飯中',
 function familyStatus(who) {                 // 從今天的時間軸看現在在做什麼
   const now = new Date(), day = ymd(now), m = now.getHours() * 60 + now.getMinutes();
   const ev = db.events.filter(e => !e.ghost && !e.allDay && occursOn(e, day) && (e.owner === who || e.owner === 'both' || e.owner === 'work'))
-    .find(e => { const s = toMin(e.start), en = e.end ? toMin(e.end) : s + NO_END_MINS; return m >= s && m < en; });
+    .find(e => { const s = toMin(e.start), en = endMin(e); return m >= s && m < en; });
   return ev ? ev.title : '休息中';
 }
 function houseClock() { const d = new Date(); return `${d.getMonth() + 1}/${d.getDate()}（${WEEK[d.getDay()]}）${pad(d.getHours())}:${pad(d.getMinutes())}`; }
@@ -1571,42 +1608,54 @@ function pickStyle(k) {                        // 10 種造型（chars.js：GHAI
 }
 
 // ---- 上方「距離下一個任務還有幾分」（只有看今天時顯示；每分鐘跟著時間軸更新）----
-function renderNext() {
+function renderNext() {                        // v0.36 左邊 Ben、右邊 Sarah 各自的「現在／下一個」
   const bar = $('#nextbar'); if (!bar) return;
   if (sel !== ymd(new Date())) { bar.hidden = true; return; }
-  const n = new Date(), m = n.getHours() * 60 + n.getMinutes();
-  const list = db.events.filter(e => !e.allDay && !e.ghost && occursOn(e, sel) && !famHides(e) && !isDone(e, sel))
-    .map(e => ({ t: e.title, ic: evIcon(e), s: toMin(e.start), e: e.end ? toMin(e.end) : toMin(e.start) + NO_END_MINS }))
-    .concat(famItems(sel).map(f => ({ t: f.title, ic: f.icon, s: toMin(f.start), e: toMin(f.start) })));
-  const cur = list.filter(x => x.s <= m && x.e > m).sort((a, b) => a.e - b.e)[0];
-  const nx = list.filter(x => x.s > m).sort((a, b) => a.s - b.s)[0];
-  let h = nx ? `⏱ 準備好，距離下一個任務「${nx.ic} ${esc(nx.t)}」還有 <b>${durLabel(nx.s - m)}</b>` : '🌙 今天的任務都完成或過了';
-  if (cur) h = `<span class="nb-cur">▶ 現在：${cur.ic} ${esc(cur.t)}・還剩 ${durLabel(cur.e - m)}</span>` + h;
-  bar.innerHTML = h; bar.hidden = false;
+  const n = new Date(), m = n.getHours() * 60 + n.getMinutes(), yest = addDays(sel, -1);
+  const side = k => {
+    const mine = e => e.owner === k || isShared(e.owner);
+    const list = db.events.filter(e => !e.allDay && !e.ghost && mine(e) && occursOn(e, sel) && !famHides(e))
+      .map(e => ({ t: e.title, ic: evIcon(e), s: toMin(e.start), e: endMin(e) }))
+      .concat(db.events.filter(e => !e.allDay && !e.ghost && mine(e) && isOver(e) && occursOn(e, yest)).map(e => ({ t: e.title, ic: evIcon(e), s: -1, e: toMin(e.end) })))
+      .concat(famItems(sel).filter(f => f.owner === k).map(f => ({ t: f.title, ic: f.icon, s: toMin(f.start), e: toMin(f.start) })));
+    const cur = list.filter(x => x.s <= m && x.e > m).sort((a, b) => a.e - b.e)[0];
+    const nx = list.filter(x => x.s > m).sort((a, b) => a.s - b.s)[0];
+    return `<div class="nb ${k}">${cur ? `<span class="nb-cur">▶ ${cur.ic} ${esc(cur.t)}・剩 ${durLabel(cur.e - m)}</span>` : ''}
+      ${nx ? `<span class="nb-l">⏱ 還有 <b>${durLabel(nx.s - m)}</b></span><span class="nb-l">下一個：${nx.ic} ${esc(nx.t)}</span>` : '<span class="nb-l">🌙 今天沒有下一個了</span>'}</div>`;
+  };
+  bar.innerHTML = '<span></span>' + side('ben') + side('sarah') + '<span></span>'; bar.hidden = false;
 }
 
 // ---- 週頁打卡表（參考圖：週頁_打卡表.jpg）----
 const HB_COLORS = ['#CFE8FA', '#F8C9CF', '#A9B4D6', '#E6D6F4', '#A8DDA0', '#FBDCC4', '#BFE3F2', '#F6E3A1'];
+// v0.36 兩個人的打卡：每格左半邊＝Ben、右半邊＝Sarah（db.habitLog['id|日期|ben' 或 sarah']）
 function habitTable(ws, today) {
-  const hs = db.habits || [], log = db.habitLog || {}, days = Array.from({ length: 7 }, (_, i) => addDays(ws, i));
-  const done = (h, d) => !!log[h.id + '|' + d], best = d => hs.length > 0 && hs.every(h => done(h, d));
-  let t = '<div class="hb"><div class="hb-h"><b>✅ 打卡表</b><button class="pill" id="hb-add">＋ 新增項目</button></div>';
+  const hs = db.habits || [], log = db.habitLog || {}, days = Array.from({ length: 7 }, (_, i) => addDays(ws, i)), WHO = ['ben', 'sarah'];
+  const done = (h, d, w) => !!log[h.id + '|' + d + '|' + w];
+  const allWeek = (h, w) => days.every(d => done(h, d, w)), best = (d, w) => hs.length > 0 && hs.every(h => done(h, d, w));
+  const head = w => `<img class="hb-av" src="icons/${w === 'ben' ? 'boy' : 'girl'}.svg" alt="${esc(famName(w))}">`;
+  let t = `<div class="hb"><div class="hb-h"><b>✅ 打卡表</b><button class="pill" id="hb-add">＋ 新增項目</button></div>
+    <p class="hb-who"><span class="hb-k ben"></span>左邊＝${esc(famName('ben'))}　<span class="hb-k sarah"></span>右邊＝${esc(famName('sarah'))}</p>`;
   if (!hs.length) return t + '<p class="hb-empty">還沒有打卡項目。按「＋ 新增項目」加一個，例如：喝水、運動、早睡。</p></div>';
   t += `<div class="hb-g"><span></span>${days.map((d, i) => `<span class="hb-w${d === today ? ' today' : ''}">${WEEK_MON[i]}</span>`).join('')}<span></span>`;
   hs.forEach(h => {
+    const pf = WHO.filter(w => allWeek(h, w));
     t += `<button class="hb-name" data-hbe="${h.id}"><i>${esc(h.icon || '⭐')}</i><span>${esc(h.name)}</span></button>`
-      + days.map(d => `<button class="hb-c${done(h, d) ? ' on' : ''}" data-hb="${h.id}" data-d="${d}" style="--c:${h.color}" aria-label="${esc(h.name)} ${d}"></button>`).join('')
-      + `<span class="hb-p">${days.every(d => done(h, d)) ? '<em class="perfect">PERFECT</em>' : ''}</span>`;
+      + days.map(d => `<span class="hb-c" style="--c:${h.color}">${WHO.map(w => `<button class="hb-half ${w}${done(h, d, w) ? ' on' : ''}" data-hb="${h.id}" data-d="${d}" data-w="${w}" aria-label="${esc(famName(w))} ${esc(h.name)} ${d}"></button>`).join('')}</span>`).join('')
+      + `<span class="hb-p">${pf.length === 2 ? '<em class="perfect">PERFECT</em>' : pf.map(head).join('')}</span>`;
   });
-  t += `<span class="hb-best">BestDay</span>${days.map(d => `<span class="hb-bd">${best(d) ? '🏅' : ''}</span>`).join('')}<span class="hb-bd">${days.every(best) ? '👑' : ''}</span></div>`;
-  return t + '<p class="hb-tip">點格子打卡，再點一次取消；點項目名稱可以改或刪除。一整週都打卡＝PERFECT，那天全部打卡＝BestDay，七天都是 BestDay＝👑。</p></div>';
+  const both = d => best(d, 'ben') && best(d, 'sarah');
+  t += `<span class="hb-best">BestDay</span>${days.map(d => `<span class="hb-bd">${both(d) ? '🏅' : WHO.filter(w => best(d, w)).map(head).join('')}</span>`).join('')}<span class="hb-bd">${days.every(both) ? '👑' : ''}</span></div>`;
+  return t + '<p class="hb-tip">每一格左半邊是 ' + esc(famName('ben')) + '、右半邊是 ' + esc(famName('sarah')) + '，點自己那半邊打卡，再點一次取消。PERFECT／🏅＝兩個人都做到；只有一個人做到會顯示那個人的頭像。點項目名稱可以改或刪除。</p></div>';
 }
 function habitClick(e) {
   const c = e.target.closest('[data-hb]');
-  if (c) { db.habitLog = db.habitLog || {}; const k = c.dataset.hb + '|' + c.dataset.d; if (db.habitLog[k]) delete db.habitLog[k]; else db.habitLog[k] = 1; save(); renderMonth(); return; }
+  if (c) { db.habitLog = db.habitLog || {}; const k = c.dataset.hb + '|' + c.dataset.d + '|' + c.dataset.w; if (db.habitLog[k]) delete db.habitLog[k]; else db.habitLog[k] = 1; save(); renderMonth(); return; }
   const n = e.target.closest('[data-hbe]'); if (n) return editHabit((db.habits || []).find(x => x.id === n.dataset.hbe));
   if (e.target.closest('#hb-add')) editHabit(null);
 }
+// v0.35 的舊打卡（沒分是誰）→ 算 Sarah 的
+if (db.habitLog) Object.keys(db.habitLog).forEach(k => { if (k.split('|').length === 2) { db.habitLog[k + '|sarah'] = 1; delete db.habitLog[k]; } });
 function editHabit(h) {
   const isNew = !h, v = h || { icon: '⭐', name: '', color: HB_COLORS[(db.habits || []).length % HB_COLORS.length] };
   openSheet(`<h3>${isNew ? '新增打卡項目' : '修改打卡項目'}</h3>
@@ -1628,6 +1677,8 @@ function editHabit(h) {
   if (!isNew) $('#hb-del').onclick = () => { db.habits = db.habits.filter(x => x !== h); Object.keys(db.habitLog || {}).forEach(k => { if (k.startsWith(h.id + '|')) delete db.habitLog[k]; }); save(); closeSheet(); renderMonth(); toast('刪掉了'); };
 }
 
+$('#gapbtn').classList.toggle('on', gapsOn());
+$('#gapbtn').onclick = () => { const on = !gapsOn(); try { localStorage.setItem('our-calendar-gaps', on ? '1' : '0'); } catch (e) { } $('#gapbtn').classList.toggle('on', on); renderEvents(); toast(on ? '顯示空檔' : '不顯示空檔'); };
 $('#m-deco').innerHTML = `<svg viewBox="0 0 220 60"><g transform="translate(40,58) scale(.95)">${charOf('ben')}</g><g transform="translate(78,58) scale(.95)">${charOf('sarah')}</g>
   <g transform="translate(140,56) scale(.75)">${charCat('mdecomask')}</g><g transform="translate(185,56) scale(-.7,.7)">${charDog()}</g></svg>`;
 buildHours(); bind(); bindMove(); bindMonth(); bindAllDay(); bindStock(); render(); scrollToNow();
