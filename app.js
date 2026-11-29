@@ -3,8 +3,8 @@
 // 之後接雲端同步時，只要換掉 Store 這一段。
 const APP_VERSION = '0.16.0';
 const NO_END_MINS = 30;                // 沒有結束時間的行程，時間軸上畫 30 分鐘高
-const HOUR = 60;                       // 每小時高度（px），要跟 style.css 的 --hour 一致
-const NAMES = { ben: '<img class="av" src="icons/boy.svg" alt="">Ben', sarah: '<img class="av" src="icons/girl.svg" alt="">Sarah', both: '♥ 一起', work: '💼 公事' };
+const HOUR = 76;                       // 每小時高度（px），要跟 style.css 的 --hour 一致
+const NAMES = { get ben() { return '<img class="av" src="icons/boy.svg" alt="">' + esc(famName('ben')); }, get sarah() { return '<img class="av" src="icons/girl.svg" alt="">' + esc(famName('sarah')); }, both: '♥ 一起', work: '💼 公事' };
 const OWNERS = ['ben', 'sarah', 'both', 'work'];
 const isShared = o => o === 'both' || o === 'work';   // 橫跨兩欄的行程
 const REPEAT = { none: '不重複', daily: '每天', weekly: '每週', monthly: '每月', yearly: '每年', weekdays: '平日（週一到五）' };
@@ -159,6 +159,7 @@ function renderHeader() {
       <span class="w">${WEEK_MON[i]}</span><span class="n">${parseYmd(day).getDate()}</span></button>`;
   }
   $('#days').innerHTML = h;
+  document.querySelectorAll('.colhead .ch').forEach(c => { c.lastChild.textContent = famName(c.classList.contains('ben') ? 'ben' : 'sarah'); });
 }
 
 function buildHours() {
@@ -184,32 +185,39 @@ function renderEvents() {
   const box = $('#events');
   renderAllDay();
   if (!$('#page-month').hidden) renderMonth();
-  const items = db.events.filter(e => !e.allDay && occursOn(e, sel)).map(e => {
+  const items = db.events.filter(e => !e.allDay && occursOn(e, sel) && !famHides(e)).map(e => {
     const s = toMin(e.start), e2 = e.ghost ? s + 15 : e.end ? Math.max(toMin(e.end), s + 15) : s + NO_END_MINS;
     return { ev: e, s, e: e2 };
   });
+  famItems(sel).forEach(f => { const s = toMin(f.start); items.push({ ev: f, s, e: s + 30 }); });   // v0.35 家人設定的泡泡
   ['ben', 'sarah'].forEach(o => layoutLanes(items.filter(i => i.ev.owner === o)));
   let h = '';
   for (const it of items) {
-    const o = it.ev.owner, top = it.s / 60 * HOUR, ht = it.ev.ghost ? 20 : Math.max(24, (it.e - it.s) / 60 * HOUR - 2);
+    const o = it.ev.owner, top = it.s / 60 * HOUR, ht = it.ev.ghost ? 20 : Math.max(26, (it.e - it.s) / 60 * HOUR - 2);
     let left, width;
     if (isShared(o)) { left = 0; width = 100; }
     else { const base = o === 'ben' ? 0 : 50; width = 50 / it.n; left = base + it.lane * width; }
+    const pos = `top:${top + 1}px;height:${ht}px;left:calc(${left}% + 2px);width:calc(${width}% - 4px)`;
     if (it.ev.ghost) {
       const g = it.ev, txt = g.ghost === 'moved' ? `↪ ${esc(g.title)} 移至 ${g.to ? dayLabel(g.to.date) + (g.to.start !== g.start ? ' ' + g.to.start : '') : '別天'}` : `✕ ${esc(g.title)} 已取消`;
-      h += `<div class="ev evg ${g.ghost} ${o}" data-id="${g.id}" style="top:${top + 1}px;height:${ht}px;left:calc(${left}% + 2px);width:calc(${width}% - 4px)"><b>${txt}</b></div>`;
+      h += `<div class="ev evg ${g.ghost} ${o}" data-id="${g.id}" style="${pos}"><b>${txt}</b></div>`;
       continue;
     }
-    const fromTag = it.ev.from ? `<small class="from">↩ 從${dayLabel(it.ev.from.date)}移過來</small>` : '';
-    const icon = /起床/.test(it.ev.title) ? '☀︎ ' : /就寢|睡/.test(it.ev.title) ? '☾ ' : o === 'both' ? '♥ ' : o === 'work' ? '💼 ' : '';
-    h += `<div class="ev ${o}" data-id="${it.ev.id}" style="top:${top + 1}px;height:${ht}px;left:calc(${left}% + 2px);width:calc(${width}% - 4px)">
-      <b>${it.ev.from && ht < 36 ? '↩ ' : ''}${it.ev.end ? '' : `<span class="st">${it.ev.start}</span> `}${icon}${esc(it.ev.title)}</b>${ht >= 36 ? fromTag : ''}${it.ev.end && ht >= 36 ? `<small>${it.ev.start}–${it.ev.end}${it.ev.repeat !== 'none' ? ' · ↻' + REPEAT[it.ev.repeat] : ''}</small>` : ''}${it.ev.note && ht >= 52 ? `<small class="note">📝 ${esc(it.ev.note)}</small>` : ''}</div>`;
+    if (it.ev.fam) { h += `<div class="fb ${o}" data-fam="${o}" style="${pos}"><span class="cap-ic">${it.ev.icon}</span><b>${it.ev.start} ${esc(it.ev.title)}</b></div>`; continue; }
+    const e = it.ev, done = isDone(e, sel), tall = ht >= 44;
+    const tm = e.end ? `${e.start}–${e.end}（${durLabel(it.e - it.s)}）` : e.start;
+    const fromTag = e.from ? `<small class="from">↩ 從${dayLabel(e.from.date)}移過來</small>` : '';
+    h += `<div class="ev cap ${o}${done ? ' done' : ''}${tall ? '' : ' slim'}" data-id="${e.id}" style="${pos}">
+      <span class="cap-ic">${evIcon(e)}</span>
+      <span class="cap-tx">${tall ? `<small>${tm}${e.repeat && e.repeat !== 'none' ? ' · ↻' : ''}</small>` : ''}<b>${e.from && !tall ? '↩ ' : ''}${tall ? '' : `<span class="st">${e.start}</span> `}${esc(e.title)}</b>${ht >= 64 ? fromTag : ''}${e.note && ht >= 80 ? `<small class="note">📝 ${esc(e.note)}</small>` : ''}</span>
+      <span class="cap-ck" data-ck="${e.id}" role="button" aria-label="完成"></span></div>`;
   }
   if (sel === ymd(new Date())) {
     const n = new Date(), m = n.getHours() * 60 + n.getMinutes();
     h += `<div class="now" style="top:${m / 60 * HOUR}px"><svg class="nowcat" viewBox="-14 -38 40 40" aria-hidden="true"><g class="nowcat-g">${charCat('nowcatmask')}</g></svg></div>`;
   }
   box.innerHTML = h;
+  renderNext();
 }
 
 function renderAllDay() {
@@ -474,6 +482,8 @@ function bind() {
   $('#addtodo').onclick = () => openTodo(null);
   $('#events').addEventListener('click', e => {
     if (Date.now() < suppressClickUntil) return;
+    const ck = e.target.closest('[data-ck]'); if (ck) return toggleDone(ck.dataset.ck, sel);
+    if (e.target.closest('.fb')) return openFamily();
     const evEl = e.target.closest('.ev');
     if (evEl) { const ev = db.events.find(x => x.id === evEl.dataset.id); if (ev) ev.ghost ? openGhost(ev) : openEvent(ev); return; }
     const r = $('#events').getBoundingClientRect();
@@ -646,19 +656,31 @@ function renderCycleLog(st) {           // v0.24 週期紀錄：每次經期開�
       <span class="cl-bar"><i style="width:${Math.min(100, (r.cyc || r.sinceNow) / 40 * 100)}%"></i><em style="width:${Math.min(100, (r.len || st.avgLen) / 40 * 100)}%"></em></span></button>`).join('')}</div>`;
   box.querySelectorAll('.clrow').forEach(b => b.onclick = () => openDay(b.dataset.day));
 }
-function renderCycleCard(st, preds) {
+function renderCycleCard(st, preds) {          // v0.35 預估 4 格（參考圖：經期.png）
   const today = ymd(new Date()), card = $('#cycle-card');
   if (!st.hasData) { card.innerHTML = '<b>還沒有經期紀錄</b><p>點經期開始的那一天，按「經期這天開始」，之後就會幫你預測下一次。</p>'; return; }
-  const cur = periodOn(today, st);
-  const meta = `<p>平均週期 ${st.avgCycle} 天・經期約 ${st.avgLen} 天${st.enough ? '' : '（記錄兩次以上，預測會更準）'}</p>`;
-  if (cur) { card.innerHTML = `<b>經期第 ${diffDays(cur.start, today) + 1} 天</b>${meta}`; return; }
-  const expected = addDays(st.starts[st.starts.length - 1], st.avgCycle);
-  if (expected < today) {
-    card.innerHTML = `<b>比預測晚了 ${diffDays(expected, today)} 天</b><p>原本預計 ${md(expected)} 開始；來了記得點那天記錄。</p>${meta}`;
-    return;
-  }
-  const n = diffDays(today, preds[0]);
-  card.innerHTML = `<b>下次預計 ${md(preds[0])} 開始</b><p>${n === 0 ? '就是今天' : `還有 ${n} 天`}</p>${meta}`;
+  const last = st.starts[st.starts.length - 1], cur = periodOn(today, st), expected = addDays(last, st.avgCycle);
+  const next = preds[0], nd = diffDays(today, next), ov = addDays(next, -14);
+  const status = cur ? `經期第 ${diffDays(cur.start, today) + 1} 天` : expected < today ? `比預測晚了 ${diffDays(expected, today)} 天` : '';
+  card.innerHTML = `<div class="pc-h"><b>預估</b>${status ? `<span class="pc-st">${status}</span>` : ''}</div>
+    <div class="pc-g"><div class="pc c1"><small>平均週期</small><b>${st.avgCycle} 天</b></div>
+      <div class="pc c2"><small>上次開始</small><b>${last}</b></div>
+      <div class="pc c3"><small>預估下次</small><b>${next}</b><em>${nd === 0 ? '就是今天' : `還有 ${nd} 天`}</em></div>
+      <div class="pc c4"><small>預估排卵</small><b>${ov}</b><em>${ov >= today ? `還有 ${diffDays(today, ov)} 天` : ''}</em></div></div>
+    <p>經期約 ${st.avgLen} 天${st.enough ? '' : '・記錄兩次以上，預測會更準'}。排卵期、黃體期、安全期只是用平均週期推算的參考，不能拿來避孕。</p>`;
+}
+function phaseOn(day, st, preds) {               // v0.35 這天在週期的哪一段：ovul 排卵期／luteal 黃體期／safe 安全期
+  if (!st.hasData || day < st.starts[0]) return '';
+  const starts = [...new Set(st.starts.concat(preds))].sort();
+  let S = null, N = null;
+  for (let i = 0; i < starts.length; i++) if (starts[i] <= day) { S = starts[i]; N = starts[i + 1] || addDays(S, st.avgCycle); }
+  if (!S) return '';
+  if (N > addDays(S, 60)) N = addDays(S, st.avgCycle);
+  const p = pv.periods.find(x => x.start === S), pe = p ? periodEnd(p, st) : addDays(S, st.avgLen - 1);
+  if (day <= pe || day >= N) return '';
+  const ov = addDays(N, -14);
+  if (day >= addDays(ov, -2) && day <= addDays(ov, 2)) return 'ovul';
+  return day > addDays(ov, 2) ? 'luteal' : 'safe';
 }
 
 let mCur = ymd(new Date()).slice(0, 7);
@@ -685,12 +707,12 @@ function renderMonth() {
   $('#mgrid').classList.toggle('evmode', evMode && !wkMode); $('#mgrid').classList.toggle('wkmode', wkMode);
   $('#legend').innerHTML = evMode
     ? '<span><i class="dot ben"></i>Ben</span><span><i class="dot sarah"></i>Sarah</span><span><i class="dot both"></i>一起</span><span><i class="dot work"></i>公事</span>'
-    : '<span><i class="lg period"></i>經期</span><span><i class="lg predict"></i>預測</span><span>💧量</span><span>🤕症狀</span><span>🫧分泌物</span><span>💩大便</span><span>❤️親密</span><span>📝備註</span>';
+    : '<span class="lgc period">月經期</span><span class="lgc predict">預估月經</span><span class="lgc ovul">排卵期</span><span class="lgc luteal">黃體期</span><span class="lgc safe">安全期</span><span class="lg-icons">💧量　🤕症狀　🫧分泌物　💩大便　❤️親密　📝備註</span>';
   $('#m-hint').textContent = wkMode ? '左右滑可以換週，或點上面小月曆的日期跳到那週。點一欄可以看、也可以新增行程；每天、平日重複的（例如起床）不顯示。' : evMode
     ? '左右滑可以換月份。點日期可以看、也可以新增行程。整天和好幾天的行程（例如旅行）會變成一條色條；每天、平日重複的（例如起床）不顯示。'
     : '左右滑可以換月份。點一下日期記錄經期和身體狀況；這些紀錄只存在這支手機，不會給別人看到。';
   if (!evMode) renderCycleCard(st, preds);
-  if (wkMode) { $('#mgrid').innerHTML = weekList(wCur, today); return; }
+  if (wkMode) { $('#mgrid').innerHTML = weekList(wCur, today) + habitTable(wCur, today); return; }
   if (evMode) { $('#mgrid').innerHTML = monthWeeks(start, cells, today); return; }
   let h = '';
   for (let i = 0; i < cells; i++) {
@@ -708,6 +730,7 @@ function renderMonth() {
       const pd = periodOn(day, st);
       if (pd && (pd.end || day <= today)) cls.push('period');            // 還沒結束的經期，未來的日子用「預測」樣式
       else if (pd || predictedOn(day, preds, st)) cls.push('predict');
+      else { const ph = phaseOn(day, st, preds); if (ph) cls.push('ph-' + ph); }
       if (pv.logs[day]) inner = logIcons(pv.logs[day]);
     }
     h += `<button class="${cls.join(' ')}" data-day="${day}"><span class="num">${parseYmd(day).getDate()}</span>${inner}</button>`;
@@ -932,6 +955,7 @@ function bindMonth() {
     if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.5) slideMonth(dx < 0 ? 1 : -1);
   });
   $('#m-today').onclick = () => { mCur = ymd(new Date()).slice(0, 7); wCur = mondayOf(ymd(new Date())); renderMonth(); };
+  $('#mgrid').addEventListener('click', habitClick);
   $('#mgrid').addEventListener('click', e => {
     const nav = e.target.closest('[data-wm]'); if (nav) { const r = parseYmd(addDays(wCur, 3)); wCur = mondayOf(ymd(new Date(r.getFullYear(), r.getMonth() + +nav.dataset.wm, 1))); return renderMonth(); }
     const w = e.target.closest('[data-wday]'); if (w) { wCur = mondayOf(w.dataset.wday); return renderMonth(); }
@@ -1184,8 +1208,8 @@ function houseSVG() {
   return `<svg viewBox="20 -20 320 260" role="img" aria-label="家裡的小房子">${houseStatic()}${crates}
     <g id="hs-movers">
       <g class="mv" id="mv-table" data-d="${tx + tw / 2 + ty + td / 2}">${box(tx, ty, tw, td, .55, '#EBC495', '#D3A472', '#C29462')}</g>
-      <g class="mv person" id="mv-ben"><g class="flip">${charBen()}</g></g>
-      <g class="mv person" id="mv-sarah"><g class="flip">${charSarah()}</g></g>
+      <g class="mv person" id="mv-ben"><g class="flip">${charOf('ben')}</g></g>
+      <g class="mv person" id="mv-sarah"><g class="flip">${charOf('sarah')}</g></g>
       <g class="mv pet" id="mv-cat"><g class="flip"><g class="walk">${charCat('hs-catmask')}</g></g></g>
       <g class="mv pet" id="mv-dog"><g class="flip"><g class="walk">${charDog()}</g></g></g>
     </g>${bubbles}</svg>`;
@@ -1301,6 +1325,7 @@ function renderStock() {
   $('#stock-view').hidden = stockTab !== 'stock';
   $('#shop-view').hidden = stockTab !== 'shop';
   $('#log-view').hidden = stockTab !== 'log';
+  $('#set-view').hidden = stockTab !== 'set'; if (stockTab === 'set') renderFamily();
   if (stockTab === 'log') renderBuyLog();
   const row = s => {
     const pct = Math.min(100, s.qty / Math.max(s.low * 3, s.qty, 1) * 100), mark = Math.min(100, s.low / Math.max(s.low * 3, s.qty, 1) * 100);
@@ -1478,7 +1503,132 @@ function bindStock() {
   });
 }
 
-$('#m-deco').innerHTML = `<svg viewBox="0 0 220 60"><g transform="translate(40,58) scale(.95)">${charBen()}</g><g transform="translate(78,58) scale(.95)">${charSarah()}</g>
+// ====================================================================
+// v0.35（2026-11-29）膠囊時間軸、下一個任務倒數、家人設定（泡泡）、週打卡表
+// ====================================================================
+// ---- 膠囊的圖示：照行程名稱自動選 ----
+const EV_ICONS = [[/起床|早安/, '☀️'], [/就寢|睡覺|晚安/, '🌙'], [/午睡/, '😴'], [/咖啡/, '☕'], [/早餐|午餐|晚餐|吃|飯|餐|聚餐/, '🍽️'],
+  [/車|公車|捷運|火車|開車|接送|通勤/, '🚌'], [/衣服|化妝|打扮|換裝/, '👕'], [/運動|健身|跑步|瑜伽|游泳|散步|重訓/, '🏃'],
+  [/上班|工作|會議|開會|客人|治療|上工/, '💼'], [/上學|上課|學校|課程/, '🎒'], [/洗澡|泡澡/, '🛁'], [/買|超市|購物|採買/, '🛒'],
+  [/醫|看診|牙醫|醫院|回診/, '🏥'], [/書|讀/, '📖'], [/電視|電影|追劇/, '📺'], [/打掃|洗衣|家事|倒垃圾|整理/, '🧹'],
+  [/生日|派對|慶祝/, '🎂'], [/旅行|機場|飛機|出國/, '✈️'], [/電話|視訊/, '📞'], [/約會/, '💕'], [/狗|貓|寵物|遛/, '🐾'], [/澆花|花園/, '🪴']];
+function evIcon(e) { for (const [re, ic] of EV_ICONS) if (re.test(e.title)) return ic; return { ben: '👦', sarah: '👧', both: '♥', work: '💼' }[e.owner] || '•'; }
+// ---- 打勾完成（每一天分開記）----
+function isDone(e, day) { return !!(db.done && db.done[e.id + '|' + day]); }
+function toggleDone(id, day) { db.done = db.done || {}; const k = id + '|' + day; if (db.done[k]) delete db.done[k]; else db.done[k] = 1; save(); renderEvents(); }
+
+// ---- 家人設定（庫存 › 設定）----
+const FAM_HABITS = [['coffee', '☕', '喝咖啡'], ['sport', '🏃', '運動'], ['nap', '😴', '午睡'], ['tv', '📺', '看電視'], ['pc', '💻', '用電腦'], ['book', '📖', '看書'], ['plant', '🪴', '澆花'], ['wc', '🚽', '常跑廁所']];
+const OUT_KIND = { none: '不出門', work: '上班', school: '上學' };
+function famOf(k) { const d = { name: '', wake: '', sleep: '', out: 'none', leave: '', back: '', habits: [] }; return Object.assign(d, (db.family || {})[k] || {}); }
+function famSet(k, f) { db.family = db.family || {}; db.family[k] = f; save(); }
+function famName(k) { return famOf(k).name || (k === 'ben' ? 'Ben' : 'Sarah'); }
+function famItems(day) {                       // 今天時間軸上的泡泡：起床、出門、回家、就寢
+  const out = [], wd = parseYmd(day).getDay(), weekday = wd >= 1 && wd <= 5;
+  ['ben', 'sarah'].forEach(k => {
+    const f = famOf(k), add = (t, title, icon) => { if (t) out.push({ fam: true, owner: k, title, icon, start: t }); };
+    add(f.wake, '起床', '☀️');
+    if (weekday && f.out !== 'none') { add(f.leave, '出門' + OUT_KIND[f.out], f.out === 'work' ? '💼' : '🎒'); add(f.back, '回家', '🏠'); }
+    add(f.sleep, '就寢', '🌙');
+  });
+  return out;
+}
+function famHides(e) {                         // 有填起床／就寢 → 原本每天重複的「起床」「就寢」行程藏起來，不重複
+  const f = (db.family || {})[e.owner];
+  return !!(f && e.repeat && e.repeat !== 'none' && ((f.wake && e.title === '起床') || (f.sleep && e.title === '就寢')));
+}
+function openFamily() { closeSheet(); stockTab = 'set'; showPage('stock'); }
+function styleName(k) { const p = pOf(k); return (p.g === 'm' ? HAIRS : GHAIRS)[p.hair].name; }
+function renderFamily() {
+  const box = $('#set-view');
+  box.innerHTML = '<div class="sec"><span>👨‍👩 家人</span></div>' + ['ben', 'sarah'].map(k => {
+    const f = famOf(k);
+    return `<div class="fam-card" data-k="${k}">
+      <div class="fam-top"><svg viewBox="-18 -58 36 62" class="fam-fig" aria-hidden="true">${charOf(k)}</svg>
+        <div class="fam-nm"><label>名字</label><input data-f="name" value="${esc(f.name)}" placeholder="${k === 'ben' ? 'Ben' : 'Sarah'}" maxlength="12">
+          <button class="pill" data-style="${k}">換造型・${esc(styleName(k))}</button></div></div>
+      <div class="fam-row"><label>☀️ 起床<input type="time" data-f="wake" value="${f.wake}"></label><label>🌙 就寢<input type="time" data-f="sleep" value="${f.sleep}"></label></div>
+      <label>平日外出（週一到五）</label><div class="seg3x">${Object.keys(OUT_KIND).map(o => `<button data-out="${o}" class="${f.out === o ? 'on' : ''}">${OUT_KIND[o]}</button>`).join('')}</div>
+      ${f.out === 'none' ? '' : `<div class="fam-row"><label>🚪 出門<input type="time" data-f="leave" value="${f.leave}"></label><label>🏠 回家<input type="time" data-f="back" value="${f.back}"></label></div>`}
+      <label>生活習慣</label><div class="fam-hb">${FAM_HABITS.map(([id, ic, n]) => `<button data-hab="${id}" class="${f.habits.includes(id) ? 'on' : ''}">${ic} ${n}</button>`).join('')}</div>
+    </div>`;
+  }).join('') + '<p class="tray-hint">填了起床、就寢、平日出門／回家的時間，「今天」的時間軸每天會自動出現這些泡泡（點泡泡可以回來改）。原本每天重複的「起床」「就寢」行程會自動藏起來，不會重複。</p>';
+  box.querySelectorAll('.fam-card').forEach(card => {
+    const k = card.dataset.k, f = famOf(k);
+    card.querySelectorAll('[data-f]').forEach(i => i.onchange = () => { f[i.dataset.f] = i.value.trim(); famSet(k, f); if (i.dataset.f === 'name') renderHeader(); toast('存好了'); });
+    card.querySelectorAll('[data-out]').forEach(b => b.onclick = () => { f.out = b.dataset.out; famSet(k, f); renderFamily(); });
+    card.querySelectorAll('[data-hab]').forEach(b => b.onclick = () => { const id = b.dataset.hab; f.habits = f.habits.includes(id) ? f.habits.filter(x => x !== id) : f.habits.concat(id); famSet(k, f); b.classList.toggle('on'); });
+    card.querySelector('[data-style]').onclick = () => pickStyle(k);
+  });
+}
+function pickStyle(k) {                        // 10 種造型（chars.js：GHAIRS 6 種＋HAIRS 4 種），存在 db.people（跟錢包一樣的格式）
+  const p = pOf(k), all = [...Object.keys(GHAIRS).map(h => [h, 'f', GHAIRS[h].name]), ...Object.keys(HAIRS).map(h => [h, 'm', HAIRS[h].name])];
+  openSheet(`<h3>${esc(famName(k))}的造型</h3>
+    <div class="hair4">${all.map(([h, g, n]) => `<button data-h="${h}" data-g="${g}" class="${p.hair === h && p.g === g ? 'on' : ''}"><svg viewBox="-18 -58 36 62" aria-hidden="true">${g === 'm' ? charBen(h) : charSarah(h)}</svg>${n}</button>`).join('')}</div>
+    <div class="btns"><button class="primary" id="ps-ok">好了</button></div>`);
+  $('#ps-ok').onclick = () => { closeSheet(); renderFamily(); };
+  $('#sheet').querySelectorAll('[data-h]').forEach(b => b.onclick = () => { db.people = db.people || {}; db.people[k] = { g: b.dataset.g, hair: b.dataset.h }; save(); toast('換好了'); pickStyle(k); });
+}
+
+// ---- 上方「距離下一個任務還有幾分」（只有看今天時顯示；每分鐘跟著時間軸更新）----
+function renderNext() {
+  const bar = $('#nextbar'); if (!bar) return;
+  if (sel !== ymd(new Date())) { bar.hidden = true; return; }
+  const n = new Date(), m = n.getHours() * 60 + n.getMinutes();
+  const list = db.events.filter(e => !e.allDay && !e.ghost && occursOn(e, sel) && !famHides(e) && !isDone(e, sel))
+    .map(e => ({ t: e.title, ic: evIcon(e), s: toMin(e.start), e: e.end ? toMin(e.end) : toMin(e.start) + NO_END_MINS }))
+    .concat(famItems(sel).map(f => ({ t: f.title, ic: f.icon, s: toMin(f.start), e: toMin(f.start) })));
+  const cur = list.filter(x => x.s <= m && x.e > m).sort((a, b) => a.e - b.e)[0];
+  const nx = list.filter(x => x.s > m).sort((a, b) => a.s - b.s)[0];
+  let h = nx ? `⏱ 準備好，距離下一個任務「${nx.ic} ${esc(nx.t)}」還有 <b>${durLabel(nx.s - m)}</b>` : '🌙 今天的任務都完成或過了';
+  if (cur) h = `<span class="nb-cur">▶ 現在：${cur.ic} ${esc(cur.t)}・還剩 ${durLabel(cur.e - m)}</span>` + h;
+  bar.innerHTML = h; bar.hidden = false;
+}
+
+// ---- 週頁打卡表（參考圖：週頁_打卡表.jpg）----
+const HB_COLORS = ['#CFE8FA', '#F8C9CF', '#A9B4D6', '#E6D6F4', '#A8DDA0', '#FBDCC4', '#BFE3F2', '#F6E3A1'];
+function habitTable(ws, today) {
+  const hs = db.habits || [], log = db.habitLog || {}, days = Array.from({ length: 7 }, (_, i) => addDays(ws, i));
+  const done = (h, d) => !!log[h.id + '|' + d], best = d => hs.length > 0 && hs.every(h => done(h, d));
+  let t = '<div class="hb"><div class="hb-h"><b>✅ 打卡表</b><button class="pill" id="hb-add">＋ 新增項目</button></div>';
+  if (!hs.length) return t + '<p class="hb-empty">還沒有打卡項目。按「＋ 新增項目」加一個，例如：喝水、運動、早睡。</p></div>';
+  t += `<div class="hb-g"><span></span>${days.map((d, i) => `<span class="hb-w${d === today ? ' today' : ''}">${WEEK_MON[i]}</span>`).join('')}<span></span>`;
+  hs.forEach(h => {
+    t += `<button class="hb-name" data-hbe="${h.id}"><i>${esc(h.icon || '⭐')}</i><span>${esc(h.name)}</span></button>`
+      + days.map(d => `<button class="hb-c${done(h, d) ? ' on' : ''}" data-hb="${h.id}" data-d="${d}" style="--c:${h.color}" aria-label="${esc(h.name)} ${d}"></button>`).join('')
+      + `<span class="hb-p">${days.every(d => done(h, d)) ? '<em class="perfect">PERFECT</em>' : ''}</span>`;
+  });
+  t += `<span class="hb-best">BestDay</span>${days.map(d => `<span class="hb-bd">${best(d) ? '🏅' : ''}</span>`).join('')}<span class="hb-bd">${days.every(best) ? '👑' : ''}</span></div>`;
+  return t + '<p class="hb-tip">點格子打卡，再點一次取消；點項目名稱可以改或刪除。一整週都打卡＝PERFECT，那天全部打卡＝BestDay，七天都是 BestDay＝👑。</p></div>';
+}
+function habitClick(e) {
+  const c = e.target.closest('[data-hb]');
+  if (c) { db.habitLog = db.habitLog || {}; const k = c.dataset.hb + '|' + c.dataset.d; if (db.habitLog[k]) delete db.habitLog[k]; else db.habitLog[k] = 1; save(); renderMonth(); return; }
+  const n = e.target.closest('[data-hbe]'); if (n) return editHabit((db.habits || []).find(x => x.id === n.dataset.hbe));
+  if (e.target.closest('#hb-add')) editHabit(null);
+}
+function editHabit(h) {
+  const isNew = !h, v = h || { icon: '⭐', name: '', color: HB_COLORS[(db.habits || []).length % HB_COLORS.length] };
+  openSheet(`<h3>${isNew ? '新增打卡項目' : '修改打卡項目'}</h3>
+    <label>圖示（打一個 emoji，例如 💧）</label><input id="hb-icon" value="${esc(v.icon)}" maxlength="4">
+    <label>項目名稱</label><input id="hb-name" value="${esc(v.name)}" placeholder="例如：喝水">
+    <label>顏色</label><div class="hb-cols">${HB_COLORS.map(c => `<button type="button" data-c="${c}" class="${c === v.color ? 'on' : ''}" style="background:${c}"></button>`).join('')}</div>
+    <p class="err" id="hb-err"></p>
+    <div class="btns"><button class="primary" id="hb-ok">儲存</button>${isNew ? '' : '<button class="danger" id="hb-del">刪除這個項目</button>'}<button id="hb-x">取消</button></div>`);
+  let color = v.color;
+  $('#sheet').querySelectorAll('[data-c]').forEach(b => b.onclick = () => { color = b.dataset.c; $('#sheet').querySelectorAll('[data-c]').forEach(z => z.classList.toggle('on', z === b)); });
+  $('#hb-x').onclick = closeSheet;
+  $('#hb-ok').onclick = () => {
+    const name = $('#hb-name').value.trim(); if (!name) return $('#hb-err').textContent = '請先寫項目名稱';
+    const data = { name, icon: $('#hb-icon').value.trim() || '⭐', color };
+    db.habits = db.habits || [];
+    if (isNew) db.habits.push({ id: uid(), ...data }); else Object.assign(h, data);
+    save(); closeSheet(); renderMonth(); toast('存好了');
+  };
+  if (!isNew) $('#hb-del').onclick = () => { db.habits = db.habits.filter(x => x !== h); Object.keys(db.habitLog || {}).forEach(k => { if (k.startsWith(h.id + '|')) delete db.habitLog[k]; }); save(); closeSheet(); renderMonth(); toast('刪掉了'); };
+}
+
+$('#m-deco').innerHTML = `<svg viewBox="0 0 220 60"><g transform="translate(40,58) scale(.95)">${charOf('ben')}</g><g transform="translate(78,58) scale(.95)">${charOf('sarah')}</g>
   <g transform="translate(140,56) scale(.75)">${charCat('mdecomask')}</g><g transform="translate(185,56) scale(-.7,.7)">${charDog()}</g></svg>`;
 buildHours(); bind(); bindMove(); bindMonth(); bindAllDay(); bindStock(); render(); scrollToNow();
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => { });
