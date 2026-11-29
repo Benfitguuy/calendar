@@ -1628,54 +1628,63 @@ function renderNext() {                        // v0.36 左邊 Ben、右邊 Sara
 
 // ---- 週頁打卡表（參考圖：週頁_打卡表.jpg）----
 const HB_COLORS = ['#CFE8FA', '#F8C9CF', '#A9B4D6', '#E6D6F4', '#A8DDA0', '#FBDCC4', '#BFE3F2', '#F6E3A1'];
-// v0.36 兩個人的打卡：每格左半邊＝Ben、右半邊＝Sarah（db.habitLog['id|日期|ben' 或 sarah']）
+// v0.37 打卡：新增項目時選是誰的（Ben／Sarah／一起），每格一個勾；那個項目一整週都打卡＝PERFECT（不用兩個人都有）
+// 資料：db.habits[i].owner、db.habitLog['項目id|日期']
+const HB_WHO = { ben: 'Ben', sarah: 'Sarah', both: '一起' };
 function habitTable(ws, today) {
-  const hs = db.habits || [], log = db.habitLog || {}, days = Array.from({ length: 7 }, (_, i) => addDays(ws, i)), WHO = ['ben', 'sarah'];
-  const done = (h, d, w) => !!log[h.id + '|' + d + '|' + w];
-  const allWeek = (h, w) => days.every(d => done(h, d, w)), best = (d, w) => hs.length > 0 && hs.every(h => done(h, d, w));
-  const head = w => `<img class="hb-av" src="icons/${w === 'ben' ? 'boy' : 'girl'}.svg" alt="${esc(famName(w))}">`;
-  let t = `<div class="hb"><div class="hb-h"><b>✅ 打卡表</b><button class="pill" id="hb-add">＋ 新增項目</button></div>
-    <p class="hb-who"><span class="hb-k ben"></span>左邊＝${esc(famName('ben'))}　<span class="hb-k sarah"></span>右邊＝${esc(famName('sarah'))}</p>`;
+  const hs = db.habits || [], log = db.habitLog || {}, days = Array.from({ length: 7 }, (_, i) => addDays(ws, i));
+  const done = (h, d) => !!log[h.id + '|' + d], best = d => hs.length > 0 && hs.every(h => done(h, d));
+  const who = h => h.owner === 'both' ? '<span class="hb-tag both">♥</span>' : `<img class="hb-av" src="icons/${h.owner === 'ben' ? 'boy' : 'girl'}.svg" alt="${esc(famName(h.owner))}">`;
+  let t = '<div class="hb"><div class="hb-h"><b>✅ 打卡表</b><button class="pill" id="hb-add">＋ 新增項目</button></div>';
   if (!hs.length) return t + '<p class="hb-empty">還沒有打卡項目。按「＋ 新增項目」加一個，例如：喝水、運動、早睡。</p></div>';
   t += `<div class="hb-g"><span></span>${days.map((d, i) => `<span class="hb-w${d === today ? ' today' : ''}">${WEEK_MON[i]}</span>`).join('')}<span></span>`;
   hs.forEach(h => {
-    const pf = WHO.filter(w => allWeek(h, w));
-    t += `<button class="hb-name" data-hbe="${h.id}"><i>${esc(h.icon || '⭐')}</i><span>${esc(h.name)}</span></button>`
-      + days.map(d => `<span class="hb-c" style="--c:${h.color}">${WHO.map(w => `<button class="hb-half ${w}${done(h, d, w) ? ' on' : ''}" data-hb="${h.id}" data-d="${d}" data-w="${w}" aria-label="${esc(famName(w))} ${esc(h.name)} ${d}"></button>`).join('')}</span>`).join('')
-      + `<span class="hb-p">${pf.length === 2 ? '<em class="perfect">PERFECT</em>' : pf.map(head).join('')}</span>`;
+    t += `<button class="hb-name" data-hbe="${h.id}">${who(h)}<i>${esc(h.icon || '⭐')}</i><span>${esc(h.name)}</span></button>`
+      + days.map(d => `<button class="hb-c ${h.owner}${done(h, d) ? ' on' : ''}" data-hb="${h.id}" data-d="${d}" style="--c:${h.color}" aria-label="${esc(h.name)} ${d}"></button>`).join('')
+      + `<span class="hb-p">${days.every(d => done(h, d)) ? '<em class="perfect">PERFECT</em>' : ''}</span>`;
   });
-  const both = d => best(d, 'ben') && best(d, 'sarah');
-  t += `<span class="hb-best">BestDay</span>${days.map(d => `<span class="hb-bd">${both(d) ? '🏅' : WHO.filter(w => best(d, w)).map(head).join('')}</span>`).join('')}<span class="hb-bd">${days.every(both) ? '👑' : ''}</span></div>`;
-  return t + '<p class="hb-tip">每一格左半邊是 ' + esc(famName('ben')) + '、右半邊是 ' + esc(famName('sarah')) + '，點自己那半邊打卡，再點一次取消。PERFECT／🏅＝兩個人都做到；只有一個人做到會顯示那個人的頭像。點項目名稱可以改或刪除。</p></div>';
+  t += `<span class="hb-best">BestDay</span>${days.map(d => `<span class="hb-bd">${best(d) ? '🏅' : ''}</span>`).join('')}<span class="hb-bd">${days.every(best) ? '👑' : ''}</span></div>`;
+  return t + '<p class="hb-tip">點格子打卡，再點一次取消；點項目名稱可以改或刪除。那個項目一整週都打卡＝PERFECT，那天全部項目都打卡＝🏅 BestDay，七天都是＝👑。</p></div>';
 }
 function habitClick(e) {
   const c = e.target.closest('[data-hb]');
-  if (c) { db.habitLog = db.habitLog || {}; const k = c.dataset.hb + '|' + c.dataset.d + '|' + c.dataset.w; if (db.habitLog[k]) delete db.habitLog[k]; else db.habitLog[k] = 1; save(); renderMonth(); return; }
+  if (c) { db.habitLog = db.habitLog || {}; const k = c.dataset.hb + '|' + c.dataset.d; if (db.habitLog[k]) delete db.habitLog[k]; else db.habitLog[k] = 1; save(); renderMonth(); return; }
   const n = e.target.closest('[data-hbe]'); if (n) return editHabit((db.habits || []).find(x => x.id === n.dataset.hbe));
   if (e.target.closest('#hb-add')) editHabit(null);
 }
-// v0.35 的舊打卡（沒分是誰）→ 算 Sarah 的
-if (db.habitLog) Object.keys(db.habitLog).forEach(k => { if (k.split('|').length === 2) { db.habitLog[k + '|sarah'] = 1; delete db.habitLog[k]; } });
 function editHabit(h) {
-  const isNew = !h, v = h || { icon: '⭐', name: '', color: HB_COLORS[(db.habits || []).length % HB_COLORS.length] };
+  const isNew = !h, v = h || { icon: '⭐', name: '', owner: 'sarah', color: HB_COLORS[(db.habits || []).length % HB_COLORS.length] };
   openSheet(`<h3>${isNew ? '新增打卡項目' : '修改打卡項目'}</h3>
+    <label>是誰的打卡？</label><div class="seg seg3">${Object.keys(HB_WHO).map(o => `<button type="button" class="${o}${o === (v.owner || 'sarah') ? ' on' : ''}" data-owner="${o}">${o === 'both' ? '♥ 一起' : esc(famName(o))}</button>`).join('')}</div>
     <label>圖示（打一個 emoji，例如 💧）</label><input id="hb-icon" value="${esc(v.icon)}" maxlength="4">
     <label>項目名稱</label><input id="hb-name" value="${esc(v.name)}" placeholder="例如：喝水">
     <label>顏色</label><div class="hb-cols">${HB_COLORS.map(c => `<button type="button" data-c="${c}" class="${c === v.color ? 'on' : ''}" style="background:${c}"></button>`).join('')}</div>
     <p class="err" id="hb-err"></p>
     <div class="btns"><button class="primary" id="hb-ok">儲存</button>${isNew ? '' : '<button class="danger" id="hb-del">刪除這個項目</button>'}<button id="hb-x">取消</button></div>`);
+  bindSeg();
   let color = v.color;
   $('#sheet').querySelectorAll('[data-c]').forEach(b => b.onclick = () => { color = b.dataset.c; $('#sheet').querySelectorAll('[data-c]').forEach(z => z.classList.toggle('on', z === b)); });
   $('#hb-x').onclick = closeSheet;
   $('#hb-ok').onclick = () => {
     const name = $('#hb-name').value.trim(); if (!name) return $('#hb-err').textContent = '請先寫項目名稱';
-    const data = { name, icon: $('#hb-icon').value.trim() || '⭐', color };
+    const data = { name, icon: $('#hb-icon').value.trim() || '⭐', color, owner: segValue() };
     db.habits = db.habits || [];
     if (isNew) db.habits.push({ id: uid(), ...data }); else Object.assign(h, data);
     save(); closeSheet(); renderMonth(); toast('存好了');
   };
   if (!isNew) $('#hb-del').onclick = () => { db.habits = db.habits.filter(x => x !== h); Object.keys(db.habitLog || {}).forEach(k => { if (k.startsWith(h.id + '|')) delete db.habitLog[k]; }); save(); closeSheet(); renderMonth(); toast('刪掉了'); };
 }
+// 舊資料：v0.35 'id|日期'、v0.36 'id|日期|ben/sarah' → 項目沒選過是誰的，就看誰打的卡多（一樣多算 Sarah）；打卡變成 'id|日期'
+(function migrateHabits() {
+  const log = db.habitLog || {}; let changed = false;
+  (db.habits || []).forEach(h => {
+    if (h.owner) return;
+    const ks = Object.keys(log).filter(k => k.startsWith(h.id + '|')), nb = ks.filter(k => k.endsWith('|ben')).length;
+    h.owner = nb > ks.length - nb ? 'ben' : 'sarah'; changed = true;
+  });
+  Object.keys(log).forEach(k => { const p = k.split('|'); if (p.length === 3) { log[p[0] + '|' + p[1]] = 1; delete log[k]; changed = true; } });
+  if (changed) save();
+})();
 
 $('#gapbtn').classList.toggle('on', gapsOn());
 $('#gapbtn').onclick = () => { const on = !gapsOn(); try { localStorage.setItem('our-calendar-gaps', on ? '1' : '0'); } catch (e) { } $('#gapbtn').classList.toggle('on', on); renderEvents(); toast(on ? '顯示空檔' : '不顯示空檔'); };
