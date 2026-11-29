@@ -663,3 +663,10 @@ body.th-period #mgrid .mday.today .num{box-shadow:0 0 0 2px #fff,0 0 0 4px #EE8A
 
 .nb-l,.nextbar .nb-cur{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .nb{min-width:0}
+
+/* ===== v0.37 打卡：一格一個勾，顏色看是誰的 ===== */
+.hb-c{display:grid;place-items:center;padding:0;gap:0}
+.hb-c.on.ben{background:var(--ben-bd)}.hb-c.on.sarah{background:var(--sarah-bd)}.hb-c.on.both{background:var(--both-bd)}
+.hb-c.on::after{content:"✓";color:#fff;font-weight:800;font-size:13px}
+.hb-tag{font-size:11px;color:var(--both-bd)}
+.hb-name .hb-av{flex:none}
