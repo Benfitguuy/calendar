@@ -624,3 +624,42 @@ body.th-period #mgrid .mday.today .num{box-shadow:0 0 0 2px #fff,0 0 0 4px #EE8A
 .hair4{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px}
 .hair4 button{display:flex;flex-direction:column;align-items:center;gap:4px;padding:12px 0;border-radius:18px;background:#fff;border:2px solid #E7E6E1;font-size:15px;font-weight:700}
 .hair4 button.on{border-color:var(--hi-bd);background:var(--hi)}.hair4 svg{width:60px;height:104px}
+
+/* ===== v0.36 ===== */
+/* 空檔、上班中 */
+.gap{position:absolute;border-radius:12px;border:1.5px dashed;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:1px;font-size:12px;pointer-events:none;z-index:0;overflow:hidden;text-align:center;line-height:1.3}
+.gap.free{background:rgba(255,255,255,.55);color:#8E9AA6;border-color:#C9D3DC}
+.gap.free span{font-weight:800;color:#6E8090}
+.gap.away{background:repeating-linear-gradient(135deg,rgba(0,0,0,.025) 0 6px,transparent 6px 12px);color:var(--muted);border-color:var(--line)}
+.gap small{font-size:10.5px;opacity:.85}
+.gappill{opacity:.55}.gappill.on{opacity:1;background:#CFE6DF;color:#2F6B5A;font-weight:700}
+/* 現在那條線：紅色＋兩顆人頭 */
+.now{border-top-color:#E24B4A}
+.now::before{background:#E24B4A}
+.nowhead{position:absolute;top:-13px;width:24px;height:24px;border-radius:50%;background:#fff;box-shadow:0 0 0 1.5px #E24B4A}
+.nowhead.b{left:calc(50% - 27px)}.nowhead.s{left:calc(50% + 3px)}
+/* 倒數：左 Ben、右 Sarah */
+.nextbar{display:grid;grid-template-columns:var(--gutter) 1fr 1fr var(--gutter-r);gap:6px;font-size:12px;padding:4px 0 2px;line-height:1.4}
+.nb{border-radius:10px;padding:3px 6px;background:rgba(255,255,255,.5)}
+.nb.ben{color:var(--ben-fg)}.nb.sarah{color:var(--sarah-fg)}
+.nb b{color:var(--hi-bd)}
+.nextbar .nb-cur{display:block;font-weight:700;color:inherit}
+/* 跨過半夜（昨天開始）的那一段 */
+.ev.cont{border-style:dashed;opacity:.85}
+.fb-ic{font-size:14px}
+/* 週頁：上面變矮 */
+.wcol{min-height:140px}
+/* 月曆：名稱全部顯示 */
+.mwk .mini,#mgrid.evmode .mini{white-space:normal;word-break:break-all;overflow:visible;text-overflow:clip}
+/* 打卡：一格兩半 */
+.hb-c{display:flex;gap:2px;padding:2px;max-width:36px;background:color-mix(in srgb,var(--c) 30%,#fff)}
+.hb-c.on::after{content:none}
+.hb-half{flex:1;height:100%;border-radius:5px;background:rgba(255,255,255,.75);display:grid;place-items:center;font-size:10px;font-weight:800;padding:0}
+.hb-half.ben.on{background:var(--ben-bd);color:#fff}.hb-half.sarah.on{background:var(--sarah-bd);color:#fff}
+.hb-half.on::after{content:"✓"}
+.hb-who{font-size:12px;color:var(--muted);margin:0 2px 8px;display:flex;align-items:center;gap:4px}
+.hb-k{display:inline-block;width:12px;height:12px;border-radius:3px}.hb-k.ben{background:var(--ben-bd)}.hb-k.sarah{background:var(--sarah-bd);margin-left:6px}
+.hb-av{width:16px;height:16px;vertical-align:middle}
+
+.nb-l,.nextbar .nb-cur{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.nb{min-width:0}
