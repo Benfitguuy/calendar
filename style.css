@@ -5,7 +5,7 @@
   --sarah-bg:#EAF3DE; --sarah-fg:#27500A; --sarah-bd:#639922;
   --both-bg:#FCEBEB; --both-fg:#791F1F; --both-bd:#E24B4A;
   --work-bg:#FAEEDA; --work-fg:#633806; --work-bd:#BA7517;
-  --hour:60px; --gutter:48px; --gutter-r:46px;
+  --hour:76px; --gutter:48px; --gutter-r:46px;
 }
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;height:100%;background:var(--bg);color:var(--text);
@@ -523,3 +523,104 @@ body.th-month.th-week{--bg:#E3EEFA;--card:#F8FBFF;--line:#CCDDF0;--line2:#E7F0FA
 .bkbtns button{display:flex;flex-direction:column;align-items:center;gap:2px}
 .bkbtns button small{font-size:12px;font-weight:600;opacity:.7}
 .bk-info{line-height:1.7;margin:4px 0 0}
+
+/* ===== v0.35 ===== */
+/* 今天頁上方縮小 */
+#page-day header{padding:calc(env(safe-area-inset-top) + 4px) 12px 2px}
+#page-day h1{font-size:19px}
+#page-day .sky{width:44px;height:25px}
+#page-day .top-btns{gap:6px}
+#page-day .top-btns .pill{padding:4px 10px;font-size:13px}
+#page-day .round{width:32px;height:32px;line-height:32px;font-size:19px}
+#page-day .week{margin-top:2px}
+#page-day .day{gap:0;padding:0}
+#page-day .day .w{font-size:10px}
+#page-day .day .n{width:28px;height:28px;line-height:28px;font-size:15px}
+#page-day .colhead{padding:2px 0 0;font-size:13px}
+#page-day .colhead .av{width:18px;height:18px}
+#page-day .allday{padding:3px 6px;margin-top:3px}
+.nextbar{font-size:13px;color:var(--muted);padding:5px 4px 1px;line-height:1.5}
+.nextbar b{color:var(--hi-bd);font-weight:800}
+.nextbar .nb-cur{display:block;color:var(--text);font-weight:700}
+.nextbar[hidden]{display:none}
+/* 膠囊 */
+.ev.cap{display:flex;align-items:center;gap:6px;padding:3px 5px 3px 3px;border-radius:22px;border:2px solid}
+.ev.cap.slim{border-radius:999px}
+.cap-ic{flex:none;width:26px;height:26px;border-radius:50%;background:rgba(255,255,255,.8);display:grid;place-items:center;font-size:15px;line-height:1}
+.ev.cap:not(.slim) .cap-ic{width:32px;height:32px;font-size:18px}
+.cap-tx{flex:1;min-width:0;text-align:left}
+.cap-tx small{display:block;font-size:11px;opacity:.75;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cap-tx b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ev.both.cap,.ev.work.cap{text-align:left}
+.cap-ck{flex:none;width:22px;height:22px;border-radius:50%;border:2px solid currentColor;opacity:.55;position:relative;background:rgba(255,255,255,.6)}
+.ev.cap.done{opacity:.55}
+.ev.cap.done b{text-decoration:line-through}
+.ev.cap.done .cap-ck{background:currentColor;opacity:1}
+.ev.cap.done .cap-ck::after{content:"✓";position:absolute;inset:0;display:grid;place-items:center;color:#fff;font-size:12px;font-weight:800}
+/* 家人泡泡 */
+.fb{position:absolute;display:flex;align-items:center;gap:5px;padding:2px 8px 2px 2px;border-radius:999px;border:2px dashed;font-size:12px;z-index:1;background:var(--card);overflow:hidden;cursor:pointer}
+.fb.ben{border-color:var(--ben-bd);color:var(--ben-fg)}
+.fb.sarah{border-color:var(--sarah-bd);color:var(--sarah-fg)}
+.fb .cap-ic{width:26px;height:26px;font-size:15px;background:var(--hi)}
+.fb b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:700}
+/* 經期預估 4 格 */
+.pc-h{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px}
+#cycle-card .pc-h b{font-size:18px;color:var(--text)}
+.pc-st{font-size:13px;color:#B2365A;font-weight:700}
+.pc-g{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.pc{border-radius:22px;padding:10px 14px;min-height:76px}
+.pc small{display:block;font-size:12px;color:var(--muted)}
+#cycle-card .pc b{display:block;font-size:18px;color:#5A3A40;margin-top:4px}
+.pc em{display:block;font-style:normal;font-size:12px;color:var(--muted);margin-top:2px}
+.pc.c1{background:#FBE4E8}.pc.c2{background:#FDEDE3}.pc.c3{background:#EFE6F6}.pc.c4{background:#E4F5EE}
+#cycle-card p{font-size:12px}
+/* 經期月曆：圓點顏色 */
+body.th-period #mgrid .mday .num{width:36px;height:36px;line-height:36px;border-radius:50%;background:#FBF0F2;outline:0}
+body.th-period #mgrid .mday.period .num{background:#EE8A9E;color:#fff}
+body.th-period #mgrid .mday.predict .num{background:#F8D3DC;color:#8A3A4E}
+body.th-period #mgrid .mday.ph-ovul .num{background:#BFE8D9}
+body.th-period #mgrid .mday.ph-luteal .num{background:#E8DEF6}
+body.th-period #mgrid .mday.ph-safe .num{background:#F8E6AE}
+body.th-period #mgrid .mday.today .num{box-shadow:0 0 0 2px #fff,0 0 0 4px #EE8A9E}
+.lgc{padding:4px 10px;border-radius:999px;font-size:13px}
+.lgc.period{background:#EE8A9E;color:#fff}.lgc.predict{background:#F8D3DC}.lgc.ovul{background:#BFE8D9}.lgc.luteal{background:#E8DEF6}.lgc.safe{background:#F8E6AE}
+.lg-icons{flex-basis:100%;font-size:12px;color:var(--muted)}
+/* 週頁打卡表 */
+.hb{background:var(--card);border-radius:18px;padding:12px 10px;margin:12px 0 4px}
+.hb-h{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}
+.hb-g{display:grid;grid-template-columns:minmax(76px,1.7fr) repeat(7,1fr) 46px;gap:6px 3px;align-items:center}
+.hb-w{justify-self:center;width:24px;height:24px;line-height:24px;text-align:center;border-radius:50%;font-size:12px;font-weight:700;background:#FDF1C9}
+.hb-w.today{background:#F8C9D4}
+.hb-name{display:flex;align-items:center;gap:4px;font-size:13px;text-align:left;line-height:1.2;padding:2px;min-width:0}
+.hb-name i{font-style:normal}
+.hb-name span{overflow:hidden;text-overflow:ellipsis}
+.hb-c{justify-self:center;width:100%;max-width:30px;aspect-ratio:1;border-radius:8px;background:#F4F1F2;background:color-mix(in srgb,var(--c) 35%,#fff);display:grid;place-items:center}
+.hb-c.on{background:var(--c)}
+.hb-c.on::after{content:"✓";color:rgba(0,0,0,.45);font-weight:800;font-size:13px}
+.hb-p{text-align:center}
+.perfect{display:inline-block;font-style:normal;font-size:9px;font-weight:800;color:#fff;background:linear-gradient(#7BB4F0,#4C8BDB);border-radius:999px;padding:3px 4px;transform:rotate(-8deg)}
+.hb-best{background:#FDF1C9;border-radius:8px;text-align:center;font-size:12px;padding:6px 0;color:#9A7A3A}
+.hb-bd{text-align:center;font-size:17px}
+.hb-empty,.hb-tip{font-size:12px;color:var(--muted);margin:6px 2px 0}
+.hb-cols{display:flex;gap:8px;flex-wrap:wrap}
+.hb-cols button{width:34px;height:34px;border-radius:10px;border:2px solid transparent}
+.hb-cols button.on{border-color:var(--text)}
+/* 庫存 › 設定 › 家人 */
+.mtabs.mt4{grid-template-columns:repeat(4,1fr)}
+.fam-card{background:var(--card);border-radius:18px;padding:12px;margin:0 0 12px}
+.fam-top{display:flex;gap:10px;align-items:center}
+.fam-fig{width:56px;height:96px;flex:none}
+.fam-nm{flex:1;display:flex;flex-direction:column;gap:6px}
+.fam-card label{display:block;font-size:13px;color:var(--muted);margin:8px 0 4px}
+.fam-nm label{margin:0}
+.fam-card input{display:block;width:100%;padding:9px 10px;border-radius:12px;border:1px solid var(--line);background:#fff;font-size:16px;color:var(--text);margin-top:4px}
+.fam-row{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.seg3x{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+.seg3x button{padding:8px 0;border-radius:12px;background:var(--soft);font-size:14px}
+.seg3x button.on{background:var(--text);color:var(--bg);font-weight:700}
+.fam-hb{display:flex;flex-wrap:wrap;gap:6px}
+.fam-hb button{padding:6px 10px;border-radius:999px;background:var(--soft);font-size:13px;opacity:.55}
+.fam-hb button.on{opacity:1;background:#E8DEF6;box-shadow:inset 0 0 0 2px #9C8BC4;font-weight:700}
+.hair4{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px}
+.hair4 button{display:flex;flex-direction:column;align-items:center;gap:4px;padding:12px 0;border-radius:18px;background:#fff;border:2px solid #E7E6E1;font-size:15px;font-weight:700}
+.hair4 button.on{border-color:var(--hi-bd);background:var(--hi)}.hair4 svg{width:60px;height:104px}
