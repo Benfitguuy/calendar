@@ -14,7 +14,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Chiron+GoRound+TC:wght@400..800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=0.34.0">
+<link rel="stylesheet" href="style.css?v=0.35.0">
 </head>
 <body class="th-day">
 <div id="app">
@@ -43,6 +43,7 @@
         <span></span>
       </div>
       <div id="allday" class="allday"></div>
+      <div id="nextbar" class="nextbar" hidden></div>
     </header>
 
     <main id="scroller">
@@ -94,7 +95,7 @@
         <div class="top-btns"><button id="stock-add" class="pill">＋ 新增</button></div>
       </div>
     </header>
-    <div class="mtabs stabs mt3"><button data-tab="stock">庫存</button><button data-tab="shop">採買清單 <b id="shop-badge" class="badge"></b></button><button data-tab="log">購買紀錄</button></div>
+    <div class="mtabs stabs mt4"><button data-tab="stock">庫存</button><button data-tab="shop">採買清單 <b id="shop-badge" class="badge"></b></button><button data-tab="log">購買紀錄</button><button data-tab="set">設定</button></div>
     <main class="mscroll">
       <div id="stock-view"><div id="house" class="house"></div><div id="zchips" class="zchips"></div><div id="stock-list"></div>
         <p class="tray-hint">點房子裡的泡泡或上面的按鈕，只看那一區。用掉了按「−」，買了按「＋」。剩下的數量到提醒線（小黑線）就會自動加進採買清單。</p></div>
@@ -103,6 +104,7 @@
         <div id="shop-list"></div>
       </div>
       <div id="log-view" hidden><div id="log-list"></div></div>
+      <div id="set-view" hidden></div>
     </main>
   </div>
 
@@ -117,6 +119,6 @@
 <div id="preview" hidden></div>
 <div id="toast"></div>
 
-<script src="chars.js?v=0.34.0"></script><script src="app.js?v=0.34.0"></script>
+<script src="chars.js?v=0.35.0"></script><script src="app.js?v=0.35.0"></script>
 </body>
 </html>
